@@ -495,10 +495,10 @@ should be represented accurately and must not be called endorsement unless
 they explicitly endorse the project. No contact or approval has been made as
 part of this repository change.
 
-Movix's [agricultural trade pivot](https://github.com/chrissstellee/Movix/blob/05f2ba1dbe72a8f46e546b4509281e54933708e4/docs/Movix-ASEAN-Agricultural-Trade-Pivot.md)
+Movix's [agricultural trade pivot](https://raw.githubusercontent.com/chrissstellee/Movix/05f2ba1dbe72a8f46e546b4509281e54933708e4/docs/Movix-ASEAN-Agricultural-Trade-Pivot.md)
 and [fulfillment scope](https://github.com/chrissstellee/Movix/blob/05f2ba1dbe72a8f46e546b4509281e54933708e4/docs/Movix-Sprint-08-Fulfillment-Release-Detailed.md)
 defer split shipments, multiple lots, partial delivery, and partial release.
-Its [AGR-03 quantity-change boundary](https://github.com/chrissstellee/Movix/blob/05f2ba1dbe72a8f46e546b4509281e54933708e4/docs/Movix-ASEAN-Agricultural-Trade-Pivot.md)
+Its [AGR-03 quantity-change boundary](https://raw.githubusercontent.com/chrissstellee/Movix/05f2ba1dbe72a8f46e546b4509281e54933708e4/docs/Movix-ASEAN-Agricultural-Trade-Pivot.md)
 uses amendment or exception/refund handling rather than silently deriving a
 new payable amount, and the reviewed [escrow implementation](https://github.com/chrissstellee/Movix/blob/05f2ba1dbe72a8f46e546b4509281e54933708e4/contracts/escrow/src/lib.rs)
 releases the whole order after delivery confirmation. ProcureSettle therefore
