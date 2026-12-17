@@ -110,9 +110,11 @@ result as an estimate rather than a guaranteed payout.
 - [Storage TTL and renewal](docs/STORAGE-TTL.md): TTL constants, bump-on-access policy, and ledger archival behavior.
 - [Contract error reference](docs/ERRORS.md): Complete table of `PoError` codes, root causes, and recommended caller actions.
 - [Contract events specification](docs/EVENTS.md): Event topics, positional data tuples, and lifecycle emission status.
+- [Accounting and settlement invariants](docs/INVARIANTS.md): Economic conservation, quantity, identifier, per-PO accounting, and rollback guarantees with code and test references.
 - [Cancellation and refund economics](docs/CANCELLATION.md): Joint authorization, refund accounting, and atomicity.
 - [Movix compatibility boundary](docs/MOVIX-COMPATIBILITY.md): Scope and verification method for the pinned fixture proof.
 - [Offline receipt settlement calculator](docs/RECEIPT-VALUE-CALCULATOR.md): Input schemas and usage for the standalone Python payout calculator.
+- [Developer scripts and CLI tooling](docs/SCRIPTS.md): Script purposes, actual options, prerequisites, execution scope, and examples.
 
 ## CLI walkthrough
 
