@@ -3895,3 +3895,21 @@ fn unordered_line_ids_are_accepted_during_creation() {
     assert_eq!(independent_total, 91);
     assert_eq!(po.total_value, independent_total);
 }
+
+#[test]
+fn get_receipt_unknown_id_returns_receipt_not_found_for_funded_po() {
+    let f = fixture();
+    funded_flagship(&f, 282);
+    authorized_submit(&f, 282, 1, &valid_receipt(&f));
+
+    assert_eq!(header(&f, 282).status, PoStatus::Funded);
+    assert_eq!(f.client().get_receipt(&282, &1).receipt_id, 1);
+    assert_eq!(
+        f.client().try_get_receipt(&282, &99),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+    assert_eq!(
+        f.client().try_get_receipt(&282, &0),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+}
