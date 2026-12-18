@@ -3967,3 +3967,39 @@ fn cancelling_an_already_cancelled_po_is_rejected_without_state_or_balance_chang
         funded_balances
     );
 }
+
+#[test]
+fn get_po_paid_value_reports_not_found_and_preserves_partial_payment_after_cancel() {
+    let f = fixture();
+    assert_eq!(
+        f.client().try_get_po_paid_value(&999),
+        Err(Ok(PoError::NotFound))
+    );
+
+    let po_id = 276;
+    let lines = valid_lines(&f.env);
+    authorized_create(&f, po_id, &lines);
+    assert_eq!(header(&f, po_id).status, PoStatus::Draft);
+    assert_eq!(f.client().get_po_paid_value(&po_id), 0);
+
+    authorized_accept(&f, po_id);
+    assert_eq!(header(&f, po_id).status, PoStatus::Accepted);
+    assert_eq!(f.client().get_po_paid_value(&po_id), 0);
+
+    StellarAssetClient::new(&f.env, &f.token)
+        .mock_all_auths()
+        .mint(&f.buyer, &1_000);
+    f.client().mock_all_auths().fund_po(&po_id);
+    assert_eq!(header(&f, po_id).status, PoStatus::Funded);
+    assert_eq!(f.client().get_po_paid_value(&po_id), 0);
+
+    authorized_submit(&f, po_id, 1, &valid_receipt(&f));
+    assert_eq!(authorized_settle(&f, po_id, 1), 56);
+    authorized_cancel(&f, po_id);
+
+    let cancelled = header(&f, po_id);
+    assert_eq!(cancelled.status, PoStatus::Cancelled);
+    assert_eq!(cancelled.paid_value, 56);
+    assert_eq!(cancelled.refunded_value, 44);
+    assert_eq!(f.client().get_po_paid_value(&po_id), 56);
+}
