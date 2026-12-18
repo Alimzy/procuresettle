@@ -3940,3 +3940,43 @@ fn is_po_accepted_tracks_lifecycle_and_unknown_ids() {
     assert_eq!(header(&f, cancelled_po_id).status, PoStatus::Cancelled);
     assert!(!f.client().is_po_accepted(&cancelled_po_id));
 }
+
+#[test]
+fn minimal_single_unit_po_completes_the_full_settlement_lifecycle() {
+    let f = fixture();
+    let po_id = 284;
+    let lines = soroban_sdk::vec![
+        &f.env,
+        LineInput {
+            line_id: 1,
+            ordered_quantity: 1,
+            unit_price: 1,
+        },
+    ];
+    StellarAssetClient::new(&f.env, &f.token)
+        .mock_all_auths()
+        .mint(&f.buyer, &1);
+
+    authorized_create(&f, po_id, &lines);
+    authorized_accept(&f, po_id);
+    f.client().mock_all_auths().fund_po(&po_id);
+
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 1,
+        },
+    ];
+    authorized_submit(&f, po_id, 1, &quantities);
+    assert_eq!(f.client().receipt_value(&po_id, &1), 1);
+    assert_eq!(authorized_settle(&f, po_id, 1), 1);
+
+    let po = header(&f, po_id);
+    assert_eq!(po.status, PoStatus::Closed);
+    assert_eq!(po.paid_value, 1);
+    assert_eq!(f.client().get_line(&po_id, &1).accepted_quantity, 1);
+    assert_eq!(token_balance(&f, &f.supplier), 1);
+    assert_eq!(token_balance(&f, &f.contract), 0);
+    assert_po_conservation(&f, po_id);
+}
