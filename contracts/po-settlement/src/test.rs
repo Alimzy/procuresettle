@@ -3980,3 +3980,58 @@ fn minimal_single_unit_po_completes_the_full_settlement_lifecycle() {
     assert_eq!(token_balance(&f, &f.contract), 0);
     assert_po_conservation(&f, po_id);
 }
+
+#[test]
+fn rejected_receipts_do_not_block_a_later_full_settlement() {
+    let f = fixture();
+    let po_id = 283;
+    funded_flagship(&f, po_id);
+
+    for receipt_id in [1_u64, 2_u64] {
+        authorized_submit(&f, po_id, receipt_id, &valid_receipt(&f));
+        let invoke = MockAuthInvoke {
+            contract: &f.contract,
+            fn_name: "reject_receipt",
+            args: (po_id, receipt_id).into_val(&f.env),
+            sub_invokes: &[],
+        };
+        f.client()
+            .mock_auths(&[MockAuth {
+                address: &f.buyer,
+                invoke: &invoke,
+            }])
+            .reject_receipt(&po_id, &receipt_id);
+    }
+
+    let full_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, po_id, 3, &full_receipt);
+    assert_eq!(authorized_settle(&f, po_id, 3), 100);
+
+    assert_eq!(
+        f.client().get_receipt(&po_id, &1).status,
+        ReceiptStatus::Rejected
+    );
+    assert_eq!(
+        f.client().get_receipt(&po_id, &2).status,
+        ReceiptStatus::Rejected
+    );
+    assert_eq!(
+        f.client().get_receipt(&po_id, &3).status,
+        ReceiptStatus::Settled
+    );
+    let po = header(&f, po_id);
+    assert_eq!(po.status, PoStatus::Closed);
+    assert_eq!(po.paid_value, 100);
+    assert_eq!(token_balance(&f, &f.supplier), 100);
+    assert_po_conservation(&f, po_id);
+}
