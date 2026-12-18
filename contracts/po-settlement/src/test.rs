@@ -3913,3 +3913,57 @@ fn get_receipt_unknown_id_returns_receipt_not_found_for_funded_po() {
         Err(Ok(PoError::ReceiptNotFound))
     );
 }
+
+#[test]
+fn cancelling_an_already_cancelled_po_is_rejected_without_state_or_balance_changes() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+    create_and_accept(&f, 281, &lines);
+    authorized_cancel(&f, 281);
+
+    let accepted_cancelled = header(&f, 281);
+    let accepted_balances = (
+        token_balance(&f, &f.buyer),
+        token_balance(&f, &f.supplier),
+        token_balance(&f, &f.contract),
+    );
+    assert_eq!(accepted_cancelled.status, PoStatus::Cancelled);
+    assert_eq!(
+        f.client().mock_all_auths().try_cancel_po(&281),
+        Err(Ok(PoError::InvalidState))
+    );
+    assert_eq!(header(&f, 281), accepted_cancelled);
+    assert_eq!(
+        (
+            token_balance(&f, &f.buyer),
+            token_balance(&f, &f.supplier),
+            token_balance(&f, &f.contract),
+        ),
+        accepted_balances
+    );
+
+    funded_flagship(&f, 282);
+    authorized_cancel(&f, 282);
+
+    let funded_cancelled = header(&f, 282);
+    let funded_balances = (
+        token_balance(&f, &f.buyer),
+        token_balance(&f, &f.supplier),
+        token_balance(&f, &f.contract),
+    );
+    assert_eq!(funded_cancelled.status, PoStatus::Cancelled);
+    assert_eq!(funded_cancelled.refunded_value, 100);
+    assert_eq!(
+        f.client().mock_all_auths().try_cancel_po(&282),
+        Err(Ok(PoError::InvalidState))
+    );
+    assert_eq!(header(&f, 282), funded_cancelled);
+    assert_eq!(
+        (
+            token_balance(&f, &f.buyer),
+            token_balance(&f, &f.supplier),
+            token_balance(&f, &f.contract),
+        ),
+        funded_balances
+    );
+}
