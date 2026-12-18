@@ -4003,3 +4003,39 @@ fn get_po_paid_value_reports_not_found_and_preserves_partial_payment_after_cance
     assert_eq!(cancelled.refunded_value, 44);
     assert_eq!(f.client().get_po_paid_value(&po_id), 56);
 }
+
+#[test]
+fn maximum_u64_po_and_receipt_ids_complete_the_settlement_lifecycle() {
+    let f = fixture();
+    let po_id = u64::MAX;
+    let receipt_id = u64::MAX;
+    funded_flagship(&f, po_id);
+
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, po_id, receipt_id, &quantities);
+
+    assert_eq!(f.client().receipt_value(&po_id, &receipt_id), 100);
+    assert_eq!(authorized_settle(&f, po_id, receipt_id), 100);
+
+    let po = f.client().get_po(&po_id);
+    assert_eq!(po.po_id, po_id);
+    assert_eq!(po.status, PoStatus::Closed);
+    let receipt = f.client().get_receipt(&po_id, &receipt_id);
+    assert_eq!(receipt.po_id, po_id);
+    assert_eq!(receipt.receipt_id, receipt_id);
+    assert_eq!(
+        f.client().get_receipt_status(&po_id, &receipt_id),
+        ReceiptStatus::Settled
+    );
+    assert_po_conservation(&f, po_id);
+}
