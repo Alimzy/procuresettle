@@ -415,6 +415,49 @@ fn valid_po_creation_derives_total_and_stores_terms() {
 }
 
 #[test]
+fn get_line_accepted_quantity_tracks_settlement_and_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 235);
+    assert_eq!(f.client().get_line_accepted_quantity(&235, &1), 0);
+    assert_eq!(f.client().get_line_accepted_quantity(&235, &2), 0);
+
+    let partial = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 5,
+        },
+    ];
+    authorized_submit(&f, 235, 1, &partial);
+    authorized_settle(&f, 235, 1);
+    assert_eq!(f.client().get_line_accepted_quantity(&235, &1), 5);
+
+    let final_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 5,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 235, 2, &final_receipt);
+    authorized_settle(&f, 235, 2);
+    assert_eq!(f.client().get_line_accepted_quantity(&235, &1), 10);
+    assert_eq!(f.client().get_line_accepted_quantity(&235, &2), 8);
+    assert_eq!(
+        f.client().try_get_line_accepted_quantity(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_accepted_quantity(&235, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_metadata_getters_return_stored_values() {
     let f = fixture();
     let lines = valid_lines(&f.env);
@@ -425,6 +468,23 @@ fn po_metadata_getters_return_stored_values() {
     assert_eq!(f.client().get_po_supplier(&42), f.supplier);
     assert_eq!(f.client().get_po_token(&42), f.token);
     assert_eq!(f.client().get_po_total_value(&42), 100);
+}
+
+#[test]
+fn get_line_unit_price_returns_stored_values_and_not_found() {
+    let f = fixture();
+    authorized_create(&f, 44, &valid_lines(&f.env));
+
+    assert_eq!(f.client().get_line_unit_price(&44, &1), 6);
+    assert_eq!(f.client().get_line_unit_price(&44, &2), 5);
+    assert_eq!(
+        f.client().try_get_line_unit_price(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_unit_price(&44, &999),
+        Err(Ok(PoError::NotFound))
+    );
 }
 
 #[test]
@@ -1652,6 +1712,38 @@ fn zero_receipt_quantity_is_rejected_without_persistence() {
 }
 
 #[test]
+fn zero_line_id_is_rejected_without_persistence() {
+    let f = fixture();
+    funded_flagship(&f, 77);
+    let po_before = header(&f, 77);
+    let lines_before = (
+        f.client().get_line(&77, &1),
+        f.client().get_line(&77, &2),
+    );
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 0,
+            quantity_delta: 1,
+        },
+    ];
+
+    assert_eq!(
+        f.client()
+            .mock_all_auths()
+            .try_submit_receipt(&77, &1, &quantities),
+        Err(Ok(PoError::InvalidReceipt))
+    );
+    assert_eq!(
+        f.client().try_get_receipt(&77, &1),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+    assert_eq!(header(&f, 77), po_before);
+    assert_eq!(f.client().get_line(&77, &1), lines_before.0);
+    assert_eq!(f.client().get_line(&77, &2), lines_before.1);
+}
+
+#[test]
 fn duplicate_line_in_receipt_is_rejected_without_partial_state() {
     let f = fixture();
     funded_flagship(&f, 79);
@@ -2246,6 +2338,51 @@ fn flagship_partial_and_final_receipts_settle_quantity_derived_values() {
     assert_eq!(
         token_balance(&f, &f.contract),
         initial_contract - expected_r1 - expected_r2
+    );
+}
+
+#[test]
+fn final_settlement_also_publishes_po_closed_event() {
+    let f = fixture();
+    funded_flagship(&f, 230);
+    let full_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 230, 1, &full_receipt);
+    authorized_settle(&f, 230, 1);
+
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.contract),
+        soroban_sdk::vec![
+            &f.env,
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "receipt_settled").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                    1_u64.into_val(&f.env),
+                ],
+                100_i128.into_val(&f.env),
+            ),
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "po_closed").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                ],
+                (f.buyer.clone(), f.supplier.clone(), 100_i128).into_val(&f.env),
+            ),
+        ]
     );
 }
 
