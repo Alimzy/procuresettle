@@ -745,6 +745,13 @@ impl PoSettlement {
             (Symbol::new(&env, "receipt_settled"), po_id, receipt_id),
             settlement_value,
         );
+        if header.status == PoStatus::Closed {
+            #[allow(deprecated)]
+            env.events().publish(
+                (Symbol::new(&env, "po_closed"), po_id),
+                (header.buyer, header.supplier, header.paid_value),
+            );
+        }
         Ok(settlement_value)
     }
 
@@ -1080,23 +1087,20 @@ impl PoSettlement {
             .ok_or(PoError::ArithmeticOverflow)
     }
 
-    /// Returns the immutable ordered quantity for a stored PO line.
+    /// Returns the immutable unit price for a stored PO line.
     /// No authorization is required.
-    ///
-    /// # Errors
-    /// * [`PoError::NotFound`] - no PO line is stored for `po_id` and `line_id`.
-    pub fn get_line_ordered_quantity(
+    pub fn get_line_unit_price(
         env: Env,
         po_id: u64,
         line_id: u32,
-    ) -> Result<u64, PoError> {
+    ) -> Result<i128, PoError> {
         extend_contract_ttl(&env);
         let line: PoLine = env
             .storage()
             .persistent()
             .get(&DataKey::Line(po_id, line_id))
             .ok_or(PoError::NotFound)?;
-        Ok(line.ordered_quantity)
+        Ok(line.unit_price)
     }
 }
 
