@@ -1039,30 +1039,24 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
-    /// Returns whether the specified purchase order is funded. No authorization is required.
+    /// Reads the cumulative refunded amount for a purchase order. No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the purchase order to read.
     ///
     /// # Errors
-    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
-    pub fn is_po_funded(env: Env, po_id: u64) -> Result<bool, PoError> {
+    /// * [`PoError::NotFound`] - no purchase order header is stored for `po_id`.
+    ///
+    /// # Panics
+    /// This function contains no panicking operations. An archived contract instance must be
+    /// restored before calling.
+    pub fn get_po_refunded_value(env: Env, po_id: u64) -> Result<i128, PoError> {
         extend_contract_ttl(&env);
         env.storage()
             .persistent()
             .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
-            .map(|po| po.status == PoStatus::Funded)
-            .ok_or(PoError::NotFound)
-    }
-
-    /// Returns whether the specified purchase order is cancelled.
-    /// No authorization is required.
-    ///
-    /// # Errors
-    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
-    pub fn is_po_cancelled(env: Env, po_id: u64) -> Result<bool, PoError> {
-        extend_contract_ttl(&env);
-        env.storage()
-            .persistent()
-            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
-            .map(|po| po.status == PoStatus::Cancelled)
+            .map(|po| po.refunded_value)
             .ok_or(PoError::NotFound)
     }
 
