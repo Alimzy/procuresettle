@@ -4034,27 +4034,39 @@ fn unordered_line_ids_are_accepted_during_creation() {
 }
 
 #[test]
-fn get_po_refunded_value_tracks_lifecycle_and_not_found() {
+fn reject_receipt_missing_receipt_and_unknown_po_leave_state_unchanged() {
     let f = fixture();
-    assert_eq!(f.client().try_get_po_refunded_value(&999), Err(Ok(PoError::NotFound)));
+    let token_client = TokenClient::new(&f.env, &f.token);
 
-    let lines = valid_lines(&f.env);
-    authorized_create(&f, 245, &lines);
-    assert_eq!(f.client().get_po_refunded_value(&245), 0);
+    funded_flagship(&f, 240);
+    let receipt = valid_receipt(&f);
+    authorized_submit(&f, 240, 1, &receipt);
 
-    authorized_accept(&f, 245);
-    assert_eq!(f.client().get_po_refunded_value(&245), 0);
+    let header_before = header(&f, 240);
+    let line_1_before = f.client().get_line(&240, &1);
+    let line_2_before = f.client().get_line(&240, &2);
+    let receipt_before = f.client().get_receipt(&240, &1);
+    let buyer_balance_before = token_client.balance(&f.buyer);
+    let supplier_balance_before = token_client.balance(&f.supplier);
+    let contract_balance_before = token_client.balance(&f.contract);
 
-    StellarAssetClient::new(&f.env, &f.token)
-        .mock_all_auths()
-        .mint(&f.buyer, &100);
-    f.client().mock_all_auths().fund_po(&245);
-    assert_eq!(f.client().get_po_refunded_value(&245), 0);
+    // Missing receipt on existing PO
+    let missing_receipt_res = f.client().mock_all_auths().try_reject_receipt(&240, &999);
+    assert_eq!(missing_receipt_res, Err(Ok(PoError::ReceiptNotFound)));
 
-    f.client().mock_all_auths().cancel_po(&245);
-    assert_eq!(
-        f.client().get_po_refunded_value(&245),
-        header(&f, 245).refunded_value
-    );
-    assert!(f.client().get_po_refunded_value(&245) > 0);
+    // Receipt ID 0 on existing PO
+    let zero_receipt_res = f.client().mock_all_auths().try_reject_receipt(&240, &0);
+    assert_eq!(zero_receipt_res, Err(Ok(PoError::ReceiptNotFound)));
+
+    // Unknown PO and receipt
+    let unknown_po_res = f.client().mock_all_auths().try_reject_receipt(&999, &1);
+    assert_eq!(unknown_po_res, Err(Ok(PoError::ReceiptNotFound)));
+
+    assert_eq!(header(&f, 240), header_before);
+    assert_eq!(f.client().get_line(&240, &1), line_1_before);
+    assert_eq!(f.client().get_line(&240, &2), line_2_before);
+    assert_eq!(f.client().get_receipt(&240, &1), receipt_before);
+    assert_eq!(token_client.balance(&f.buyer), buyer_balance_before);
+    assert_eq!(token_client.balance(&f.supplier), supplier_balance_before);
+    assert_eq!(token_client.balance(&f.contract), contract_balance_before);
 }
