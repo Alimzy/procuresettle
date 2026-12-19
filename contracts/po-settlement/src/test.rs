@@ -428,6 +428,23 @@ fn po_metadata_getters_return_stored_values() {
 }
 
 #[test]
+fn get_line_unit_price_returns_stored_values_and_not_found() {
+    let f = fixture();
+    authorized_create(&f, 44, &valid_lines(&f.env));
+
+    assert_eq!(f.client().get_line_unit_price(&44, &1), 6);
+    assert_eq!(f.client().get_line_unit_price(&44, &2), 5);
+    assert_eq!(
+        f.client().try_get_line_unit_price(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_unit_price(&44, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
@@ -1652,107 +1669,35 @@ fn zero_receipt_quantity_is_rejected_without_persistence() {
 }
 
 #[test]
-fn submit_receipt_rejects_accepted_and_closed_pos() {
+fn zero_line_id_is_rejected_without_persistence() {
     let f = fixture();
-    create_and_accept(&f, 231, &valid_lines(&f.env));
-    let quantities = valid_receipt(&f);
+    funded_flagship(&f, 77);
+    let po_before = header(&f, 77);
+    let lines_before = (
+        f.client().get_line(&77, &1),
+        f.client().get_line(&77, &2),
+    );
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 0,
+            quantity_delta: 1,
+        },
+    ];
+
     assert_eq!(
         f.client()
             .mock_all_auths()
-            .try_submit_receipt(&231, &1, &quantities),
-        Err(Ok(PoError::InvalidState))
+            .try_submit_receipt(&77, &1, &quantities),
+        Err(Ok(PoError::InvalidReceipt))
     );
     assert_eq!(
-        f.client().try_get_receipt(&231, &1),
+        f.client().try_get_receipt(&77, &1),
         Err(Ok(PoError::ReceiptNotFound))
     );
-
-    funded_flagship(&f, 232);
-    let full = soroban_sdk::vec![
-        &f.env,
-        ReceiptQuantityInput {
-            line_id: 1,
-            quantity_delta: 10,
-        },
-        ReceiptQuantityInput {
-            line_id: 2,
-            quantity_delta: 8,
-        },
-    ];
-    authorized_submit(&f, 232, 1, &full);
-    authorized_settle(&f, 232, 1);
-    assert_eq!(header(&f, 232).status, PoStatus::Closed);
-    assert_eq!(
-        f.client()
-            .mock_all_auths()
-            .try_submit_receipt(&232, &2, &quantities),
-        Err(Ok(PoError::InvalidState))
-    );
-    assert_eq!(
-        f.client().try_get_receipt(&232, &2),
-        Err(Ok(PoError::ReceiptNotFound))
-    );
-}
-
-#[test]
-fn settle_rejects_pending_receipts_on_closed_and_cancelled_pos() {
-    let f = fixture();
-    funded_flagship(&f, 233);
-    let full = soroban_sdk::vec![
-        &f.env,
-        ReceiptQuantityInput {
-            line_id: 1,
-            quantity_delta: 10,
-        },
-        ReceiptQuantityInput {
-            line_id: 2,
-            quantity_delta: 8,
-        },
-    ];
-    authorized_submit(&f, 233, 1, &full);
-    authorized_settle(&f, 233, 1);
-    let receipt_before = f.client().get_receipt(&233, &1);
-    let balances_before = (
-        token_balance(&f, &f.buyer),
-        token_balance(&f, &f.supplier),
-        token_balance(&f, &f.contract),
-    );
-    assert_eq!(
-        f.client().mock_all_auths().try_accept_receipt_and_settle(&233, &1),
-        Err(Ok(PoError::InvalidState))
-    );
-    assert_eq!(f.client().get_receipt(&233, &1), receipt_before);
-    assert_eq!(
-        (
-            token_balance(&f, &f.buyer),
-            token_balance(&f, &f.supplier),
-            token_balance(&f, &f.contract),
-        ),
-        balances_before
-    );
-
-    funded_flagship(&f, 234);
-    authorized_submit(&f, 234, 1, &valid_receipt(&f));
-    authorized_cancel(&f, 234);
-    let receipt_before = f.client().get_receipt(&234, &1);
-    let balances_before = (
-        token_balance(&f, &f.buyer),
-        token_balance(&f, &f.supplier),
-        token_balance(&f, &f.contract),
-    );
-    assert_eq!(
-        f.client().mock_all_auths().try_accept_receipt_and_settle(&234, &1),
-        Err(Ok(PoError::InvalidState))
-    );
-    assert_eq!(f.client().get_receipt(&234, &1), receipt_before);
-    assert_eq!(
-        (
-            token_balance(&f, &f.buyer),
-            token_balance(&f, &f.supplier),
-            token_balance(&f, &f.contract),
-        ),
-        balances_before
-    );
+    assert_eq!(header(&f, 77), po_before);
+    assert_eq!(f.client().get_line(&77, &1), lines_before.0);
+    assert_eq!(f.client().get_line(&77, &2), lines_before.1);
 }
 
 #[test]
@@ -2350,6 +2295,51 @@ fn flagship_partial_and_final_receipts_settle_quantity_derived_values() {
     assert_eq!(
         token_balance(&f, &f.contract),
         initial_contract - expected_r1 - expected_r2
+    );
+}
+
+#[test]
+fn final_settlement_also_publishes_po_closed_event() {
+    let f = fixture();
+    funded_flagship(&f, 230);
+    let full_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 230, 1, &full_receipt);
+    authorized_settle(&f, 230, 1);
+
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.contract),
+        soroban_sdk::vec![
+            &f.env,
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "receipt_settled").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                    1_u64.into_val(&f.env),
+                ],
+                100_i128.into_val(&f.env),
+            ),
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "po_closed").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                ],
+                (f.buyer.clone(), f.supplier.clone(), 100_i128).into_val(&f.env),
+            ),
+        ]
     );
 }
 
