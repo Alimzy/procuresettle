@@ -745,6 +745,13 @@ impl PoSettlement {
             (Symbol::new(&env, "receipt_settled"), po_id, receipt_id),
             settlement_value,
         );
+        if header.status == PoStatus::Closed {
+            #[allow(deprecated)]
+            env.events().publish(
+                (Symbol::new(&env, "po_closed"), po_id),
+                (header.buyer, header.supplier, header.paid_value),
+            );
+        }
         Ok(settlement_value)
     }
 
@@ -932,6 +939,21 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns whether `po_id` is awaiting funding after supplier acceptance.
+    ///
+    /// No authorization is required.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
+    pub fn is_po_accepted(env: Env, po_id: u64) -> Result<bool, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.status == PoStatus::Accepted)
+            .ok_or(PoError::NotFound)
+    }
+
     /// Returns the stored calculated total value for `po_id`.
     ///
     /// This is a read-only purchase-order lookup and does not derive or modify
@@ -1017,6 +1039,27 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Reads the cumulative refunded amount for a purchase order. No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the purchase order to read.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no purchase order header is stored for `po_id`.
+    ///
+    /// # Panics
+    /// This function contains no panicking operations. An archived contract instance must be
+    /// restored before calling.
+    pub fn get_po_refunded_value(env: Env, po_id: u64) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.refunded_value)
+            .ok_or(PoError::NotFound)
+    }
+
     /// Reads one stored PO line, including its accepted quantity. No authorization is required.
     ///
     /// # Arguments
@@ -1051,6 +1094,22 @@ impl PoSettlement {
         line.ordered_quantity
             .checked_sub(line.accepted_quantity)
             .ok_or(PoError::ArithmeticOverflow)
+    }
+
+    /// Returns the immutable unit price for a stored PO line.
+    /// No authorization is required.
+    pub fn get_line_unit_price(
+        env: Env,
+        po_id: u64,
+        line_id: u32,
+    ) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let line: PoLine = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        Ok(line.unit_price)
     }
 }
 
