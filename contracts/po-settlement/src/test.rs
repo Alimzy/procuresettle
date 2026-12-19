@@ -428,6 +428,23 @@ fn po_metadata_getters_return_stored_values() {
 }
 
 #[test]
+fn get_line_unit_price_returns_stored_values_and_not_found() {
+    let f = fixture();
+    authorized_create(&f, 44, &valid_lines(&f.env));
+
+    assert_eq!(f.client().get_line_unit_price(&44, &1), 6);
+    assert_eq!(f.client().get_line_unit_price(&44, &2), 5);
+    assert_eq!(
+        f.client().try_get_line_unit_price(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_unit_price(&44, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
@@ -1649,6 +1666,38 @@ fn zero_receipt_quantity_is_rejected_without_persistence() {
 
     assert!(result.is_err());
     assert!(f.client().try_get_receipt(&78, &1).is_err());
+}
+
+#[test]
+fn zero_line_id_is_rejected_without_persistence() {
+    let f = fixture();
+    funded_flagship(&f, 77);
+    let po_before = header(&f, 77);
+    let lines_before = (
+        f.client().get_line(&77, &1),
+        f.client().get_line(&77, &2),
+    );
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 0,
+            quantity_delta: 1,
+        },
+    ];
+
+    assert_eq!(
+        f.client()
+            .mock_all_auths()
+            .try_submit_receipt(&77, &1, &quantities),
+        Err(Ok(PoError::InvalidReceipt))
+    );
+    assert_eq!(
+        f.client().try_get_receipt(&77, &1),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+    assert_eq!(header(&f, 77), po_before);
+    assert_eq!(f.client().get_line(&77, &1), lines_before.0);
+    assert_eq!(f.client().get_line(&77, &2), lines_before.1);
 }
 
 #[test]
