@@ -2299,6 +2299,51 @@ fn flagship_partial_and_final_receipts_settle_quantity_derived_values() {
 }
 
 #[test]
+fn final_settlement_also_publishes_po_closed_event() {
+    let f = fixture();
+    funded_flagship(&f, 230);
+    let full_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 230, 1, &full_receipt);
+    authorized_settle(&f, 230, 1);
+
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.contract),
+        soroban_sdk::vec![
+            &f.env,
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "receipt_settled").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                    1_u64.into_val(&f.env),
+                ],
+                100_i128.into_val(&f.env),
+            ),
+            (
+                f.contract.clone(),
+                soroban_sdk::vec![
+                    &f.env,
+                    Symbol::new(&f.env, "po_closed").into_val(&f.env),
+                    230_u64.into_val(&f.env),
+                ],
+                (f.buyer.clone(), f.supplier.clone(), 100_i128).into_val(&f.env),
+            ),
+        ]
+    );
+}
+
+#[test]
 fn only_recorded_buyer_can_settle_and_rejected_receipt_cannot_settle() {
     let f = fixture();
     funded_flagship(&f, 91);
