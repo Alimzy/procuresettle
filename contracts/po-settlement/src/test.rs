@@ -555,6 +555,33 @@ fn is_po_cancelled_tracks_lifecycle_states_and_not_found() {
 }
 
 #[test]
+fn get_line_ordered_quantity_is_exact_and_immutable_across_settlement() {
+    let f = fixture();
+    funded_flagship(&f, 230);
+
+    assert_eq!(f.client().get_line_ordered_quantity(&230, &1), 10);
+    assert_eq!(f.client().get_line_ordered_quantity(&230, &2), 8);
+
+    let partial = soroban_sdk::vec![&f.env, ReceiptQuantityInput {
+        line_id: 1,
+        quantity_delta: 5,
+    }];
+    authorized_submit(&f, 230, 1, &partial);
+    authorized_settle(&f, 230, 1);
+
+    assert_eq!(f.client().get_line_ordered_quantity(&230, &1), 10);
+    assert_eq!(f.client().get_line_ordered_quantity(&230, &2), 8);
+    assert_eq!(
+        f.client().try_get_line_ordered_quantity(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_ordered_quantity(&230, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
