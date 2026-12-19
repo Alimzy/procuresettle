@@ -526,6 +526,35 @@ fn is_po_funded_tracks_lifecycle_states_and_not_found() {
 }
 
 #[test]
+fn is_po_cancelled_tracks_lifecycle_states_and_not_found() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+
+    authorized_create(&f, 226, &lines);
+    assert!(!f.client().is_po_cancelled(&226));
+
+    create_and_accept(&f, 227, &lines);
+    assert!(!f.client().is_po_cancelled(&227));
+
+    funded_flagship(&f, 228);
+    assert!(!f.client().is_po_cancelled(&228));
+    let receipt = valid_receipt(&f);
+    authorized_submit(&f, 228, 1, &receipt);
+    authorized_settle(&f, 228, 1);
+    assert_eq!(header(&f, 228).status, PoStatus::Closed);
+    assert!(!f.client().is_po_cancelled(&228));
+
+    funded_flagship(&f, 229);
+    authorized_cancel(&f, 229);
+    assert!(f.client().is_po_cancelled(&229));
+
+    assert_eq!(
+        f.client().try_is_po_cancelled(&999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
