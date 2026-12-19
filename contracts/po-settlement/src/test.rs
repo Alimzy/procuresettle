@@ -496,6 +496,36 @@ fn po_metadata_getters_remain_immutable_across_lifecycle() {
 }
 
 #[test]
+fn is_po_funded_tracks_lifecycle_states_and_not_found() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+
+    authorized_create(&f, 222, &lines);
+    assert!(!f.client().is_po_funded(&222));
+
+    create_and_accept(&f, 223, &lines);
+    assert!(!f.client().is_po_funded(&223));
+
+    funded_flagship(&f, 224);
+    assert!(f.client().is_po_funded(&224));
+    let receipt = valid_receipt(&f);
+    authorized_submit(&f, 224, 1, &receipt);
+    authorized_settle(&f, 224, 1);
+    assert_eq!(header(&f, 224).status, PoStatus::Closed);
+    assert!(!f.client().is_po_funded(&224));
+
+    funded_flagship(&f, 225);
+    authorized_cancel(&f, 225);
+    assert_eq!(header(&f, 225).status, PoStatus::Cancelled);
+    assert!(!f.client().is_po_funded(&225));
+
+    assert_eq!(
+        f.client().try_is_po_funded(&999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
