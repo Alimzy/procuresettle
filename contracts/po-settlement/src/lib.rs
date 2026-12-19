@@ -1039,6 +1039,33 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns whether the specified purchase order is funded. No authorization is required.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
+    pub fn is_po_funded(env: Env, po_id: u64) -> Result<bool, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.status == PoStatus::Funded)
+            .ok_or(PoError::NotFound)
+    }
+
+    /// Returns whether the specified purchase order is cancelled.
+    /// No authorization is required.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
+    pub fn is_po_cancelled(env: Env, po_id: u64) -> Result<bool, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.status == PoStatus::Cancelled)
+            .ok_or(PoError::NotFound)
+    }
+
     /// Reads one stored PO line, including its accepted quantity. No authorization is required.
     ///
     /// # Arguments
