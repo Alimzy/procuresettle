@@ -428,6 +428,74 @@ fn po_metadata_getters_return_stored_values() {
 }
 
 #[test]
+fn po_metadata_getters_remain_immutable_across_lifecycle() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+    authorized_create(&f, 220, &lines);
+
+    assert_eq!(f.client().get_po_buyer(&220), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&220), f.supplier);
+    assert_eq!(f.client().get_po_token(&220), f.token);
+    assert_eq!(f.client().get_po_line_count(&220), 2);
+    assert_eq!(header(&f, 220).status, PoStatus::Draft);
+
+    authorized_accept(&f, 220);
+    assert_eq!(f.client().get_po_buyer(&220), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&220), f.supplier);
+    assert_eq!(f.client().get_po_token(&220), f.token);
+    assert_eq!(f.client().get_po_line_count(&220), 2);
+    assert_eq!(header(&f, 220).status, PoStatus::Accepted);
+
+    StellarAssetClient::new(&f.env, &f.token)
+        .mock_all_auths()
+        .mint(&f.buyer, &1_000);
+    f.client().mock_all_auths().fund_po(&220);
+    assert_eq!(f.client().get_po_buyer(&220), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&220), f.supplier);
+    assert_eq!(f.client().get_po_token(&220), f.token);
+    assert_eq!(f.client().get_po_line_count(&220), 2);
+    assert_eq!(header(&f, 220).status, PoStatus::Funded);
+
+    let partial = soroban_sdk::vec![&f.env, ReceiptQuantityInput {
+        line_id: 1,
+        quantity_delta: 5,
+    }];
+    authorized_submit(&f, 220, 1, &partial);
+    assert_eq!(authorized_settle(&f, 220, 1), 30);
+    assert_eq!(f.client().get_po_buyer(&220), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&220), f.supplier);
+    assert_eq!(f.client().get_po_token(&220), f.token);
+    assert_eq!(f.client().get_po_line_count(&220), 2);
+
+    let remainder = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 5,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 220, 2, &remainder);
+    authorized_settle(&f, 220, 2);
+    assert_eq!(header(&f, 220).status, PoStatus::Closed);
+    assert_eq!(f.client().get_po_buyer(&220), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&220), f.supplier);
+    assert_eq!(f.client().get_po_token(&220), f.token);
+    assert_eq!(f.client().get_po_line_count(&220), 2);
+
+    funded_flagship(&f, 221);
+    authorized_cancel(&f, 221);
+    assert_eq!(header(&f, 221).status, PoStatus::Cancelled);
+    assert_eq!(f.client().get_po_buyer(&221), f.buyer);
+    assert_eq!(f.client().get_po_supplier(&221), f.supplier);
+    assert_eq!(f.client().get_po_token(&221), f.token);
+    assert_eq!(f.client().get_po_line_count(&221), 2);
+}
+
+#[test]
 fn po_total_value_matches_independent_line_item_sum() {
     let f = fixture();
     let lines = soroban_sdk::vec![
