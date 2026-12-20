@@ -4224,3 +4224,136 @@ fn submit_receipt_zero_quantity_rejected() {
 
     assert_eq!(result, Err(Ok(PoError::InvalidReceipt)));
 }
+
+#[test]
+fn three_stage_partial_deliveries_settle_order() {
+    let f = fixture();
+    let lines = soroban_sdk::vec![
+        &f.env,
+        LineInput {
+            line_id: 1,
+            ordered_quantity: 10,
+            unit_price: 6,
+        },
+        LineInput {
+            line_id: 2,
+            ordered_quantity: 10,
+            unit_price: 4,
+        },
+    ];
+    create_funded_po(&f, 250, &lines);
+
+    // Stage 1: 20% delivery (2 of 10 on each line)
+    let stage1 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 2,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 2,
+        },
+    ];
+    authorized_submit(&f, 250, 1, &stage1);
+    authorized_settle(&f, 250, 1);
+
+    let po_after_1 = header(&f, 250);
+    assert_eq!(po_after_1.status, PoStatus::Funded);
+    assert_eq!(po_after_1.paid_value, 20);
+    assert_eq!(po_after_1.funded_value - po_after_1.paid_value, 80);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 8);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 8);
+
+    // Stage 2: 30% delivery (3 of 10 on each line)
+    let stage2 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 3,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 3,
+        },
+    ];
+    authorized_submit(&f, 250, 2, &stage2);
+    authorized_settle(&f, 250, 2);
+
+    let po_after_2 = header(&f, 250);
+    assert_eq!(po_after_2.status, PoStatus::Funded);
+    assert_eq!(po_after_2.paid_value, 50);
+    assert_eq!(po_after_2.funded_value - po_after_2.paid_value, 50);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 5);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 5);
+
+    // Stage 3: 50% delivery (5 of 10 on each line) -> Settled
+    let stage3 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 5,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 5,
+        },
+    ];
+    authorized_submit(&f, 250, 3, &stage3);
+    authorized_settle(&f, 250, 3);
+
+    let po_after_3 = header(&f, 250);
+    assert_eq!(po_after_3.status, PoStatus::Closed);
+    assert_eq!(po_after_3.paid_value, po_after_3.total_value);
+    assert_eq!(po_after_3.funded_value - po_after_3.paid_value, 0);
+    assert_eq!(token_balance(&f, &f.contract), 0);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 0);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 0);
+}
+
+#[test]
+fn submit_receipt_on_draft_po_fails() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+    authorized_create(&f, 251, &lines);
+    assert_eq!(header(&f, 251).status, PoStatus::Draft);
+
+    let quantities = valid_receipt(&f);
+    let result = f
+        .client()
+        .mock_all_auths()
+        .try_submit_receipt(&251, &1, &quantities);
+
+    assert_eq!(result, Err(Ok(PoError::InvalidState)));
+}
+
+#[test]
+fn cancel_settled_po_fails() {
+    let f = fixture();
+    funded_flagship(&f, 252);
+
+    let full_delivery = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 252, 1, &full_delivery);
+    authorized_settle(&f, 252, 1);
+    assert_eq!(header(&f, 252).status, PoStatus::Closed);
+
+    let result = f.client().mock_all_auths().try_cancel_po(&252);
+    assert_eq!(result, Err(Ok(PoError::InvalidState)));
+}
+
+#[test]
+fn cancel_po_nonexistent_returns_not_found() {
+    let f = fixture();
+    let result = f.client().mock_all_auths().try_cancel_po(&9999);
+    assert_eq!(result, Err(Ok(PoError::NotFound)));
+}
