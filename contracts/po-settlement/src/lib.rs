@@ -1039,6 +1039,57 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns the cumulative accepted quantity of one purchase-order line.
+    ///
+    /// Read-only. No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - The purchase order identifier.
+    /// * `line_id` - The line identifier within the purchase order.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no line is stored for `po_id`/`line_id`.
+    pub fn get_line_accepted_quantity(
+        env: Env,
+        po_id: u64,
+        line_id: u32,
+    ) -> Result<u64, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PoLine>(&DataKey::Line(po_id, line_id))
+            .map(|line| line.accepted_quantity)
+            .ok_or(PoError::NotFound)
+    }
+
+    /// Returns the cumulative settled value of one purchase-order line.
+    ///
+    /// Read-only: computes `accepted_quantity * unit_price` from stored
+    /// line state without modifying it. No authorization is required.
+    /// Summing this value over all lines equals
+    /// [`PoSettlement::get_po_paid_value`].
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - The purchase order identifier.
+    /// * `line_id` - The line identifier within the purchase order.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no line is stored for `po_id`/`line_id`.
+    /// * [`PoError::ArithmeticOverflow`] - the accepted value overflows `i128`.
+    pub fn get_line_accepted_value(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let line = env
+            .storage()
+            .persistent()
+            .get::<_, PoLine>(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        i128::from(line.accepted_quantity)
+            .checked_mul(line.unit_price)
+            .ok_or(PoError::ArithmeticOverflow)
+    }
+
     /// Reads the cumulative refunded amount for a purchase order. No authorization is required.
     ///
     /// # Arguments

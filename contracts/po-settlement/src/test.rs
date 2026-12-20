@@ -4070,3 +4070,57 @@ fn reject_receipt_missing_receipt_and_unknown_po_leave_state_unchanged() {
     assert_eq!(token_client.balance(&f.supplier), supplier_balance_before);
     assert_eq!(token_client.balance(&f.contract), contract_balance_before);
 }
+
+#[test]
+fn get_line_accepted_value_tracks_partial_and_full_settlement() {
+    let f = fixture();
+    funded_flagship(&f, 314);
+    // Before settlement both lines are zero.
+    assert_eq!(f.client().get_line_accepted_value(&314, &1), 0);
+    assert_eq!(f.client().get_line_accepted_value(&314, &2), 0);
+
+    // Partial: 6 of line 1 (@6) and 4 of line 2 (@5).
+    authorized_submit(&f, 314, 1, &valid_receipt(&f));
+    authorized_settle(&f, 314, 1);
+    assert_eq!(f.client().get_line_accepted_value(&314, &1), 36);
+    assert_eq!(f.client().get_line_accepted_value(&314, &2), 20);
+    assert_eq!(
+        f.client().get_line_accepted_value(&314, &1) + f.client().get_line_accepted_value(&314, &2),
+        f.client().get_po_paid_value(&314)
+    );
+
+    // Full: remaining 4 of line 1 and 4 of line 2.
+    let rest = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 4,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 4,
+        },
+    ];
+    authorized_submit(&f, 314, 2, &rest);
+    authorized_settle(&f, 314, 2);
+    assert_eq!(f.client().get_line_accepted_value(&314, &1), 60);
+    assert_eq!(f.client().get_line_accepted_value(&314, &2), 40);
+    assert_eq!(
+        f.client().get_line_accepted_value(&314, &1) + f.client().get_line_accepted_value(&314, &2),
+        f.client().get_po_paid_value(&314)
+    );
+}
+
+#[test]
+fn get_line_accepted_value_unknown_po_or_line_is_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 315);
+    assert_eq!(
+        f.client().try_get_line_accepted_value(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_accepted_value(&315, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
