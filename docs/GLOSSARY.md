@@ -1,5 +1,20 @@
 # Procurement and Stellar glossary
 
+## Delivery Receipt
+
+A record confirming that goods or services were delivered against a
+purchase order, usually listing the line items and quantities received.
+In ProcureSettle, a receipt records delivered quantities per line; the
+buyer accepts it to settle payment for those quantities. See also
+[Receipt](#receipt).
+
+## Escrow Settlement
+
+Payment released from funds held by a neutral party or contract once
+agreed conditions are met, instead of being paid directly up front.
+In ProcureSettle, the buyer funds the contract (escrow) first, and the
+supplier is paid from those funds as delivered quantities are accepted.
+
 ## Host Test
 
 A Rust test that runs the contract in the Soroban SDK's in-process host
@@ -11,6 +26,13 @@ token transfers without a running Stellar network.
 An entry on a purchase order with its own identifier, ordered quantity, and
 unit price. ProcureSettle also tracks the cumulative accepted quantity for
 each line.
+
+## Milestone Payment
+
+A payment made when a predefined stage of work or delivery is completed
+and approved, rather than all at once. ProcureSettle settles by accepted
+quantity instead; see [Milestone Escrow](#milestone-escrow) and
+[Quantity-Derived Settlement](#quantity-derived-settlement).
 
 ## Milestone Escrow
 
@@ -64,6 +86,15 @@ before a contract invocation can use them.
 ## Stroop
 
 The smallest unit of XLM. One stroop is 0.0000001 XLM.
+
+## Three-Way Matching
+
+Checking that three documents agree before paying an invoice: the
+purchase order (what was ordered), the delivery receipt (what arrived),
+and the supplier invoice (what is being billed). Quantities and prices
+must match across all three. ProcureSettle performs the on-chain
+equivalent by settling only accepted receipt quantities at the unit
+prices stored on the purchase order.
 
 ## TTL (Time-To-Live)
 
