@@ -1087,11 +1087,7 @@ impl PoSettlement {
     ///
     /// # Errors
     /// * [`PoError::NotFound`] - no line is stored for `po_id`/`line_id`.
-    pub fn get_line_accepted_quantity(
-        env: Env,
-        po_id: u64,
-        line_id: u32,
-    ) -> Result<u64, PoError> {
+    pub fn get_line_accepted_quantity(env: Env, po_id: u64, line_id: u32) -> Result<u64, PoError> {
         extend_contract_ttl(&env);
         env.storage()
             .persistent()
@@ -1186,11 +1182,7 @@ impl PoSettlement {
 
     /// Returns the immutable unit price for a stored PO line.
     /// No authorization is required.
-    pub fn get_line_unit_price(
-        env: Env,
-        po_id: u64,
-        line_id: u32,
-    ) -> Result<i128, PoError> {
+    pub fn get_line_unit_price(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
         extend_contract_ttl(&env);
         let line: PoLine = env
             .storage()

@@ -1716,10 +1716,7 @@ fn zero_line_id_is_rejected_without_persistence() {
     let f = fixture();
     funded_flagship(&f, 77);
     let po_before = header(&f, 77);
-    let lines_before = (
-        f.client().get_line(&77, &1),
-        f.client().get_line(&77, &2),
-    );
+    let lines_before = (f.client().get_line(&77, &1), f.client().get_line(&77, &2));
     let quantities = soroban_sdk::vec![
         &f.env,
         ReceiptQuantityInput {
