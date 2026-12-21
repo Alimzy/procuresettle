@@ -20,7 +20,7 @@ class VerifyEvidenceChecksumsTests(unittest.TestCase):
         stdout = StringIO()
         stderr = StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            status = MODULE.main(argv)
+            status = MODULE.main([] if argv is None else argv)
         return status, stdout.getvalue(), stderr.getvalue()
 
     def make_bundle(self, root, content=b"evidence"):
@@ -42,6 +42,40 @@ class VerifyEvidenceChecksumsTests(unittest.TestCase):
             self.make_bundle(root)
             self.assertEqual(self.run_module(root)[0], 0)
             self.assertEqual(self.run_module(root, ["--verbose"])[0], 0)
+
+    def test_bundle_filter_and_verbose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            evidence = root / "evidence"
+            for name in ("testnet", "movix"):
+                bundle = evidence / name
+                bundle.mkdir(parents=True)
+                target = bundle / "file.txt"
+                target.write_bytes(name.encode())
+                digest = hashlib.sha256(name.encode()).hexdigest()
+                (bundle / "SHA256SUMS").write_text(
+                    f"{digest}  file.txt\n",
+                    encoding="utf-8",
+                )
+            status, stdout, stderr = self.run_module(
+                root,
+                ["--bundle", "testnet", "--verbose"],
+            )
+            self.assertEqual(status, 0, stderr)
+            self.assertIn("testnet/file.txt", stdout)
+            self.assertNotIn("movix/file.txt", stdout)
+
+    def test_invalid_or_missing_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("missing", "../outside"):
+                with self.subTest(name=name):
+                    status, _, stderr = self.run_module(
+                        root,
+                        ["--bundle", name],
+                    )
+                    self.assertEqual(status, 1)
+                    self.assertTrue(stderr)
 
     def test_modified_file_verbose_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:

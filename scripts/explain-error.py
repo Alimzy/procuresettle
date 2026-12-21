@@ -9,9 +9,10 @@ variant name, meaning, typical cause, and recommended fix.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 
 @dataclass(frozen=True)
@@ -209,6 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="List all PoError codes (1..=17) with brief descriptions.",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print structured JSON output.",
+    )
     return parser
 
 
@@ -217,6 +223,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.list:
+        if args.json:
+            print(
+                json.dumps(
+                    [asdict(PO_ERRORS[code]) for code in sorted(PO_ERRORS)],
+                    indent=2,
+                )
+            )
+            return 0
         print(format_error_list())
         return 0
 
@@ -242,6 +256,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+
+    if args.json:
+        print(json.dumps(asdict(info), indent=2))
+        return 0
 
     print(format_error(info))
     return 0

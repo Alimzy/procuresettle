@@ -24,12 +24,39 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Print expected and computed SHA-256 digests when a checksum mismatch occurs.",
     )
+    parser.add_argument(
+        "--bundle",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="Verify only the named evidence bundle; repeat for multiple bundles.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    checksum_files = sorted(EVIDENCE.glob("*/SHA256SUMS"))
+    if args.bundle:
+        checksum_files = []
+        for name in args.bundle:
+            bundle = (EVIDENCE / name).resolve()
+            if not bundle.is_relative_to(EVIDENCE):
+                print(
+                    f"Invalid evidence bundle name: {name}",
+                    file=sys.stderr,
+                )
+                return 1
+            checksum_file = bundle / "SHA256SUMS"
+            if not checksum_file.is_file():
+                print(
+                    f"Evidence bundle not found: {name}",
+                    file=sys.stderr,
+                )
+                return 1
+            checksum_files.append(checksum_file)
+        checksum_files = sorted(set(checksum_files))
+    else:
+        checksum_files = sorted(EVIDENCE.glob("*/SHA256SUMS"))
     if not checksum_files:
         print("No evidence checksum files found", file=sys.stderr)
         return 1

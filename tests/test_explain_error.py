@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import re
 import subprocess
@@ -81,6 +82,24 @@ class ExplainErrorCliTests(unittest.TestCase):
             entry = mapping[code]
             rendered = entry if isinstance(entry, str) else repr(entry)
             self.assertIn(expected_name, rendered)
+
+    def test_json_single_code_output(self) -> None:
+        res = self.run_cli("--json", "14")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(
+            set(payload),
+            {"code", "name", "meaning", "typical_cause", "recommended_fix"},
+        )
+        self.assertEqual(payload["code"], 14)
+        self.assertEqual(payload["name"], "QuantityExceedsRemaining")
+
+    def test_json_list_output(self) -> None:
+        res = self.run_cli("--list", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(len(payload), 17)
+        self.assertEqual([item["code"] for item in payload], list(range(1, 18)))
 
 
 if __name__ == "__main__":

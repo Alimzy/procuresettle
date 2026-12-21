@@ -891,6 +891,30 @@ impl PoSettlement {
             .ok_or(PoError::ReceiptNotFound)
     }
 
+    /// Reads the bounded line ID vector recorded for a PO receipt.
+    ///
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the receipt.
+    /// * `receipt_id` - Identifier of the receipt to read.
+    ///
+    /// # Errors
+    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for the given ids.
+    pub fn get_receipt_line_ids(
+        env: Env,
+        po_id: u64,
+        receipt_id: u64,
+    ) -> Result<Vec<u32>, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, Receipt>(&DataKey::Receipt(po_id, receipt_id))
+            .map(|receipt| receipt.line_ids)
+            .ok_or(PoError::ReceiptNotFound)
+    }
+
     /// Returns the number of lines recorded for `receipt_id` on `po_id`. No authorization is required.
     ///
     /// # Errors

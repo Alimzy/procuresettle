@@ -2193,6 +2193,68 @@ fn get_receipt_status_is_po_scoped_and_missing_receipts_error() {
 }
 
 #[test]
+fn get_receipt_line_ids_tracks_submission_rejection_settlement_and_po_scope() {
+    let f = fixture();
+    funded_flagship(&f, 244);
+    funded_flagship(&f, 245);
+
+    let single = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 2,
+        },
+    ];
+    authorized_submit(&f, 244, 1, &single);
+    assert_eq!(
+        f.client().get_receipt_line_ids(&244, &1),
+        soroban_sdk::vec![&f.env, 1]
+    );
+
+    let reject = MockAuthInvoke {
+        contract: &f.contract,
+        fn_name: "reject_receipt",
+        args: (244u64, 1u64).into_val(&f.env),
+        sub_invokes: &[],
+    };
+    f.client()
+        .mock_auths(&[MockAuth {
+            address: &f.buyer,
+            invoke: &reject,
+        }])
+        .reject_receipt(&244, &1);
+    assert_eq!(
+        f.client().get_receipt_line_ids(&244, &1),
+        soroban_sdk::vec![&f.env, 1]
+    );
+
+    let multi = valid_receipt(&f);
+    authorized_submit(&f, 244, 2, &multi);
+    assert_eq!(
+        f.client().get_receipt_line_ids(&244, &2),
+        soroban_sdk::vec![&f.env, 1, 2]
+    );
+    authorized_settle(&f, 244, 2);
+    assert_eq!(
+        f.client().get_receipt_status(&244, &2),
+        ReceiptStatus::Settled
+    );
+    assert_eq!(
+        f.client().get_receipt_line_ids(&244, &2),
+        soroban_sdk::vec![&f.env, 1, 2]
+    );
+
+    assert_eq!(
+        f.client().try_get_receipt_line_ids(&244, &999),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+    assert_eq!(
+        f.client().try_get_receipt_line_ids(&245, &1),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+}
+
+#[test]
 fn submitted_receipts_do_not_reserve_quantities_and_preflight_is_current_state_only() {
     let f = fixture();
     funded_flagship(&f, 89);
@@ -4223,6 +4285,76 @@ fn submit_receipt_zero_quantity_rejected() {
         .try_submit_receipt(&244, &1, &quantities);
 
     assert_eq!(result, Err(Ok(PoError::InvalidReceipt)));
+}
+
+#[test]
+fn remaining_line_quantity_tracks_full_partial_and_unknown_queries() {
+    let f = fixture();
+    funded_flagship(&f, 249);
+
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &1), 10);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &2), 8);
+
+    let submitted = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 2,
+        },
+    ];
+    authorized_submit(&f, 249, 1, &submitted);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &1), 10);
+
+    let reject = MockAuthInvoke {
+        contract: &f.contract,
+        fn_name: "reject_receipt",
+        args: (249u64, 1u64).into_val(&f.env),
+        sub_invokes: &[],
+    };
+    f.client()
+        .mock_auths(&[MockAuth {
+            address: &f.buyer,
+            invoke: &reject,
+        }])
+        .reject_receipt(&249, &1);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &1), 10);
+
+    let partial = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 3,
+        },
+    ];
+    authorized_submit(&f, 249, 2, &partial);
+    authorized_settle(&f, 249, 2);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &1), 7);
+
+    let full = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 7,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 249, 3, &full);
+    authorized_settle(&f, 249, 3);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &1), 0);
+    assert_eq!(f.client().get_remaining_line_quantity(&249, &2), 0);
+    assert_eq!(header(&f, 249).status, PoStatus::Closed);
+
+    assert_eq!(
+        f.client().try_get_remaining_line_quantity(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_remaining_line_quantity(&249, &99),
+        Err(Ok(PoError::NotFound))
+    );
 }
 
 #[test]
